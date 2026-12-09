@@ -1,6 +1,7 @@
 import { code, count, customers, date, demand, from, kinds, parks, roles, role } from '../meters/rules.js';
 import { acceptReading, history, listReadings } from '../meters/readings.js';
 import { purchaseBalances, registerLot } from '../matching/purchase.js';
+import { approveTransfer, recallTransfer } from '../matching/transfer.js';
 import { reconcile } from '../matching/reconcile.js';
 import { currentPlan } from '../matching/allocate.js';
 import { cancel, certificate, compare, historyOf, issue } from '../attest/certificates.js';
@@ -46,9 +47,9 @@ const reads = {
   '/api/catalog': catalog,
   '/api/readings': (data, q) => listReadings(data, q.day, q.park ? from(parks, q.park, '园区') && q.park : null),
   '/api/reading-history': (data, q) => history(data, q.account, q.day),
-  '/api/purchases': (data, q) => purchaseBalances(data, q.park, q.day),
-  '/api/reconciliation': (data, q) => reconcile(data, q.park, q.day),
-  '/api/preview': (data, q) => currentPlan(data, q.account, q.day, q.kind || null),
+  '/api/purchases': (data, q, params, now) => purchaseBalances(data, q.park, q.day, now),
+  '/api/reconciliation': (data, q, params, now) => reconcile(data, q.park, q.day, now),
+  '/api/preview': (data, q, params, now) => currentPlan(data, q.account, q.day, q.kind || null, now),
   '/api/certificate-history': (data, q) => historyOf(data, q.account, q.day),
   '/api/certificate': (data, q, params) => certificate(data, q.account, q.day, optionalInt(params, 'version')),
   '/api/compare': (data, q, params) => compare(data, q.account, q.day, optionalInt(params, 'first'), optionalInt(params, 'last')),
@@ -57,6 +58,8 @@ const reads = {
 const writes = {
   '/api/readings': ['meter', acceptReading],
   '/api/purchases': ['purchase', registerLot],
+  '/api/transfers': ['purchase', approveTransfer],
+  '/api/transfer-recall': ['purchase', recallTransfer],
   '/api/certificate': ['certifier', issue],
   '/api/cancel': ['certifier', cancel],
 };
@@ -71,11 +74,11 @@ export function sendJson(response, status, value) {
   response.end(body);
 }
 
-export async function serveApi(request, response, url, ledger) {
+export async function serveApi(request, response, url, ledger, now = () => new Date().toISOString()) {
   const path = url.pathname;
   if (request.method === 'GET' && Object.hasOwn(reads, path)) {
     const query = Object.fromEntries(url.searchParams);
-    return sendJson(response, 200, ledger.read(data => reads[path](data, query, url.searchParams)));
+    return sendJson(response, 200, ledger.read(data => reads[path](data, query, url.searchParams, now())));
   }
   if (request.method === 'POST' && Object.hasOwn(writes, path)) {
     const [duty, apply] = writes[path];

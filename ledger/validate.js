@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from 'node:util';
 import { customers, kinds, parks, roles, from, count, code, date, slots, note, sum } from '../meters/rules.js';
-import { availability } from '../matching/purchase.js';
+import { availability, redeemedByHour } from '../matching/purchase.js';
 
 function check(ok, message) {
   if (!ok) throw new Error('账本校验失败：' + message);
@@ -47,19 +47,39 @@ function checkLots(lots) {
   }
 }
 
-function checkAllocations(packet, lots) {
+function checkAllocations(packet, lots, transfers) {
   const hourly = Array(24).fill(0);
   const used = new Set();
+  const evidence = new Map((packet.transfers ?? []).map(ref => [ref.id, ref]));
   for (const portion of packet.allocations) {
-    const lot = lots[portion.lot];
-    check(lot && lot.park === packet.park && lot.day === packet.day && lot.kind === portion.kind, '采购归属不一致');
     const hour = count(portion.hour, '小时', 0, 23);
-    count(portion.kwh, '核证量', 1, lot.amount[hour]);
-    check(!used.has(lot.id + '/' + hour), '同凭证份额重复');
-    used.add(lot.id + '/' + hour);
+    let kind;
+    let key;
+    let limit;
+    if (portion.transfer !== undefined) {
+      const transfer = transfers[portion.transfer];
+      check(transfer && transfer.toPark === packet.park && transfer.day === packet.day, '调剂归属不一致');
+      const ref = evidence.get(transfer.id);
+      check(ref && ref.lot === transfer.lot && ref.until === transfer.until, '调剂证据与授权不符');
+      check(transfer.until > packet.at && (!transfer.recalledAt || transfer.recalledAt >= packet.at),
+        '签发时调剂授权已失效');
+      kind = transfer.kind;
+      key = 'T:' + transfer.id;
+      limit = transfer.hours[hour];
+    } else {
+      const lot = lots[portion.lot];
+      check(lot && lot.park === packet.park && lot.day === packet.day && lot.kind === portion.kind, '采购归属不一致');
+      kind = lot.kind;
+      key = 'L:' + lot.id;
+      limit = lot.amount[hour];
+    }
+    check(portion.kind === kind, '份额类别不一致');
+    count(portion.kwh, '核证量', 1, limit);
+    check(!used.has(key + '/' + hour), '同凭证份额重复');
+    used.add(key + '/' + hour);
     hourly[hour] += portion.kwh;
     check(hourly[hour] <= packet.reading.load[hour], '小时覆盖超出用量');
-    check(!packet.kind || packet.kind === lot.kind, '指定电源与证据不符');
+    check(!packet.kind || packet.kind === kind, '指定电源与证据不符');
   }
   check(packet.covered === sum(hourly), '覆盖合计不一致');
 }
@@ -82,7 +102,8 @@ function checkCertificates(data) {
       check(packet.total === sum(packet.reading.load), '凭证用电总量不一致');
       check(typeof packet.fingerprint === 'string' && /^[0-9a-f]{64}$/.test(packet.fingerprint), '缺少核证依据');
       check(Array.isArray(packet.allocations), '份额集合无效');
-      checkAllocations(packet, data.lots);
+      check(packet.transfers === undefined || Array.isArray(packet.transfers), '调剂证据集合无效');
+      checkAllocations(packet, data.lots, data.transfers);
       if (packet.status === 'issued') {
         check(packet.covered > 0, '空签发');
       } else {
@@ -100,13 +121,41 @@ function checkCertificates(data) {
   }
 }
 
+function checkTransfers(data) {
+  for (const [id, row] of Object.entries(data.transfers)) {
+    check(code(id, '调剂授权') === row.id, '调剂编号不一致');
+    const lot = data.lots[row.lot];
+    check(lot, '调剂采购凭证不存在');
+    check(row.fromPark === lot.park && row.day === lot.day && row.kind === lot.kind, '调剂归属不一致');
+    check(parks[row.toPark] && row.toPark !== row.fromPark, '受让园区无效');
+    const hours = slots(row.hours, '调剂量');
+    check(sum(hours) > 0, '调剂量为空');
+    for (let hour = 0; hour < 24; hour++) check(hours[hour] <= lot.amount[hour], '调剂超出采购份额');
+    timestamp(row.at);
+    timestamp(row.until);
+    check(row.until > row.at, '调剂时限无效');
+    check(roles[row.actor] === 'purchase', '经办岗位不符');
+    note(row.note);
+    if (row.status === 'recalled') {
+      timestamp(row.recalledAt);
+      check(row.recalledAt >= row.at, '调剂收回时间无效');
+      note(row.recallNote);
+    } else {
+      check(row.status === 'active' && row.recalledAt === null, '无效调剂状态');
+    }
+    const redeemed = redeemedByHour(data, row);
+    for (let hour = 0; hour < 24; hour++) check(redeemed[hour] <= hours[hour], '调剂兑现超出授权份额');
+  }
+}
+
 export function validateLedger(data) {
   check(record(data) && data.schema === 1, '无法识别的账本版本');
-  for (const key of ['readings', 'lots', 'certificates', 'operations']) {
+  for (const key of ['readings', 'lots', 'certificates', 'operations', 'transfers']) {
     check(record(data[key]), '无效集合 ' + key);
   }
   checkReadings(data.readings);
   checkLots(data.lots);
+  checkTransfers(data);
   checkCertificates(data);
   const sequence = count(data.sequence, '写入序号', 0, Number.MAX_SAFE_INTEGER);
   const receipts = new Set();

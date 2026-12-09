@@ -19,14 +19,19 @@ export async function render({ read, write, report }) {
   const describe = version => load(async () => {
     const { packet, state } = await read('certificate', { version });
     const allocations = table(['小时', '采购凭证', '核证电量'], packet.allocations.map(row => [
-      hourLabel(row.hour), row.lot, kwh(row.kwh),
+      hourLabel(row.hour), row.transfer ? '调剂 ' + row.transfer : row.lot, kwh(row.kwh),
     ]), '凭证分时份额');
-    return [
+    const content = [
       paragraph('第 ' + version + ' 版 · ' + states[state] + ' · 冻结计量凭据 ' + packet.reading.document,
         { 'data-certificate-version': version }),
       paragraph(packet.note),
       allocations,
     ];
+    if (packet.transfers?.length) {
+      content.push(paragraph('签发时有效的调剂授权：' + packet.transfers.map(ref =>
+        ref.id + '（调出凭证 ' + ref.lot + '，限至 ' + ref.until + '）').join('，')));
+    }
+    return content;
   });
 
   const history = table(['版本', '办理', '计量版本', '核证量', '记录时间', '查阅'], records.map(row => [

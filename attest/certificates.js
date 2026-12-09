@@ -5,7 +5,7 @@ import { currentPlan } from '../matching/allocate.js';
 const identity=(account,day)=>account+'/'+day;
 
 export function issue(data,input,at) {
-  const plan=currentPlan(data,input.account,input.day,input.kind === '' ? null : input.kind ?? null);
+  const plan=currentPlan(data,input.account,input.day,input.kind === '' ? null : input.kind ?? null,at);
   demand(count(input.expected,'最新凭证版',0,99999)===plan.certificateVersion,
     'certificate-moved','已有新的正式凭证',409);
   demand(input.fingerprint===plan.fingerprint,'plan-moved','计量或可覆盖份额已变，请重新核对',409);
@@ -17,10 +17,15 @@ export function issue(data,input,at) {
     last.reading.revision===plan.reading.revision && last.kind===plan.kind &&
     JSON.stringify(last.allocations)===JSON.stringify(plan.allocations)),
     'no-change','相同依据已经核证',409);
+  const transfers=[...new Set(plan.allocations.filter(row=>row.transfer).map(row=>row.transfer))].sort()
+    .map(key=>{
+      const record=data.transfers[key];
+      return {id:record.id,lot:record.lot,until:record.until};
+    });
   const packet={
     account:plan.account,day:plan.day,park:plan.park,version:plan.certificateVersion+1,
     status:'issued',previous:last?.version??null,kind:plan.kind,at,actor:input.actor,note:note(input.note),
-    reading:structuredClone(plan.reading),allocations:plan.allocations,
+    reading:structuredClone(plan.reading),allocations:plan.allocations,transfers,
     total:plan.total,covered:plan.covered,fingerprint:plan.fingerprint,
   };
   history.push(packet);
@@ -37,7 +42,7 @@ export function cancel(data,input,at) {
   demand(count(input.expected,'最新凭证版',1,99999)===latest.version,
     'certificate-moved','已有新的正式凭证',409);
   const record={...latest,version:latest.version+1,previous:latest.version,status:'cancelled',
-    allocations:[],covered:0,actor:input.actor,at,note:note(input.note)};
+    allocations:[],transfers:[],covered:0,actor:input.actor,at,note:note(input.note)};
   list.push(record);
   return record;
 }

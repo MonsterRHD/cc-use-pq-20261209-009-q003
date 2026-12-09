@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { previousDay, showView, workingDay } from './check.js';
+import { previousDay, showView, transferDay, transferMobile, workingDay } from './check.js';
 
 export async function intake(page) {
   const meter = await showView(page, 'meter');
@@ -25,7 +25,9 @@ export async function intake(page) {
   return { before, available: before + 600, occupied, covered };
 }
 
-export const scenarioMap = Object.freeze({ working: workingDay, previous: previousDay, intake });
+export const scenarioMap = Object.freeze({
+  working: workingDay, previous: previousDay, intake, transfer: transferDay, mobile: transferMobile,
+});
 
 export function oops(error) {
   console.error(error);

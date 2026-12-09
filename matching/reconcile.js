@@ -1,6 +1,7 @@
 import { customers, date, from, kinds, parks, sum } from '../meters/rules.js';
 import { listReadings } from '../meters/readings.js';
 import { latestByAccount, purchaseBalances } from './purchase.js';
+import { transferView } from './transfer.js';
 
 function supplyRow(totals, lot, hour) {
   const purchased = lot.amount[hour];
@@ -48,15 +49,18 @@ function accountPosition(reading, packet) {
   };
 }
 
-export function reconcile(data, park, day) {
+export function reconcile(data, park, day, now = null) {
   from(parks, park, '园区');
   date(day);
-  const lots = purchaseBalances(data, park, day);
+  const lots = purchaseBalances(data, park, day, now);
   const hours = balanceHours(lots);
   const signed = new Map(latestByAccount(data, day)
     .filter(packet => customers[packet.account].park === park)
     .map(packet => [packet.account, packet]));
   const positions = listReadings(data, day, park).map(reading => accountPosition(reading, signed.get(reading.account)));
+  const transfers = transferView(data, park, day, now);
+  const inbound = transfers.filter(row => row.direction === 'in');
+  const outbound = transfers.filter(row => row.direction === 'out');
   return {
     park,
     day,
@@ -65,8 +69,13 @@ export function reconcile(data, park, day) {
       available: sum(hours.map(row => row.available)),
       occupied: sum(positions.map(row => row.occupied)),
       underReview: sum(positions.filter(row => row.status === 'review').map(row => row.occupied)),
+      inbound: sum(inbound.map(row => row.pending)),
+      inboundRedeemed: sum(inbound.map(row => row.redeemed)),
+      outbound: sum(outbound.map(row => row.pending)),
+      outboundRedeemed: sum(outbound.map(row => row.redeemed)),
     },
     positions,
     hours,
+    transfers,
   };
 }

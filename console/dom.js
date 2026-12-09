@@ -1,5 +1,7 @@
 export const states = { current: '有效', review: '待复核', cancelled: '已撤回', replaced: '历史版本' };
 
+export const transferStates = { live: '有效中', recalled: '已收回', expired: '已到期' };
+
 export function node(name, attributes = {}, children = []) {
   const element = document.createElement(name);
   for (const [key, value] of Object.entries(attributes)) {

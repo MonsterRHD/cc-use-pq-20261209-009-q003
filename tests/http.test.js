@@ -80,6 +80,108 @@ test('更正、份额再分配和历史回查通过 HTTP 形成同一次业务�
   assert.ok(differences.data.rows.some(row => row.beforeLoad !== row.afterLoad));
 });
 
+test('调剂批准、兑现、收回与到期通过 HTTP 形成同一次业务链', async t => {
+  let now = '2026-12-09T10:00:00.000Z';
+  const api = await setup(t, { clock: () => new Date(now) });
+  const lin0 = (await api.read('reconciliation', { park: 'LIN' })).data.totals;
+  const jiang0 = (await api.read('reconciliation', { park: 'JIANG' })).data.totals;
+  const cold0 = await api.read('preview', { account: 'COLD' });
+
+  const hours = Array(24).fill(0);
+  for (let hour = 8; hour <= 21; hour++) hours[hour] = 6;
+  const approval = {
+    operation: 'XFER-01', actor: 'XU', id: 'T-HYDRO-09', lot: 'C-HYDRO-09', toPark: 'JIANG',
+    hours, until: '2026-12-09T20:00:00.000Z', note: '支援江湾晚高峰',
+  };
+  const denied = await api.post('transfers', { ...approval, operation: 'XFER-00', actor: 'ZHAO', id: 'T-ROLE' });
+  assert.equal(denied.status, 403);
+  const approved = await api.post('transfers', approval);
+  assert.equal(approved.status, 201);
+  assert.equal(approved.data.value.fromPark, 'LIN');
+  const replay = await api.post('transfers', approval);
+  assert.equal(replay.status, 200);
+  assert.equal(replay.data.replayed, true);
+  const conflict = await api.post('transfers', { ...approval, note: '同一编号不同请求' });
+  assert.equal(conflict.status, 409);
+  assert.equal(conflict.data.error, 'operation-conflict');
+
+  const lin1 = (await api.read('reconciliation', { park: 'LIN' })).data;
+  assert.equal(lin1.totals.available, lin0.available - 84);
+  assert.equal(lin1.totals.outbound, 84);
+  const jiang1 = (await api.read('reconciliation', { park: 'JIANG' })).data;
+  assert.equal(jiang1.totals.inbound, 84);
+  assert.equal(jiang1.transfers.length, 1);
+  assert.equal(jiang1.transfers[0].direction, 'in');
+  assert.equal(jiang1.transfers[0].status, 'live');
+  assert.equal(lin1.transfers[0].id, jiang1.transfers[0].id);
+  assert.equal(lin1.transfers[0].direction, 'out');
+
+  const plan = await api.read('preview', { account: 'COLD' });
+  assert.ok(plan.data.covered > cold0.data.covered);
+  const signed = await api.post('certificate', {
+    account: 'COLD', operation: 'SIGN-COLD-1', actor: 'ZHAO', expected: 0,
+    fingerprint: plan.data.fingerprint, note: '用调入份额签发',
+  });
+  assert.equal(signed.status, 201);
+  const redeemed = signed.data.value.allocations
+    .filter(row => row.transfer).reduce((total, row) => total + row.kwh, 0);
+  assert.ok(redeemed > 0);
+  assert.deepEqual(signed.data.value.transfers, [
+    { id: 'T-HYDRO-09', lot: 'C-HYDRO-09', until: '2026-12-09T20:00:00.000Z' },
+  ]);
+  assert.equal(signed.data.value.covered, cold0.data.covered + redeemed);
+
+  const stale = await api.read('preview', { account: 'COLD' });
+  const recalled = await api.post('transfer-recall', {
+    operation: 'RECALL-01', actor: 'XU', id: 'T-HYDRO-09', note: '高峰已过收回余量',
+  });
+  assert.equal(recalled.status, 201);
+  assert.equal(recalled.data.value.returned, 84 - redeemed);
+  const again = await api.post('transfer-recall', {
+    operation: 'RECALL-02', actor: 'XU', id: 'T-HYDRO-09', note: '重复收回',
+  });
+  assert.equal(again.status, 409);
+  assert.equal(again.data.error, 'transfer-closed');
+
+  const lin2 = (await api.read('reconciliation', { park: 'LIN' })).data;
+  assert.equal(lin2.totals.available, lin0.available - redeemed);
+  assert.equal(lin2.totals.outbound, 0);
+  assert.equal(lin2.totals.outboundRedeemed, redeemed);
+  assert.equal(lin2.transfers[0].status, 'recalled');
+  const late = await api.post('certificate', {
+    account: 'COLD', operation: 'SIGN-COLD-2', actor: 'ZHAO', expected: 1,
+    fingerprint: stale.data.fingerprint, note: '停留在确认页的旧计划',
+  });
+  assert.equal(late.status, 409);
+  assert.equal(late.data.error, 'plan-moved');
+  const proof = await api.read('certificate', { account: 'COLD' });
+  assert.equal(proof.data.state, 'current');
+  assert.equal(proof.data.packet.version, 1);
+  assert.equal(proof.data.packet.transfers[0].id, 'T-HYDRO-09');
+
+  const millPlan = await api.read('preview', { account: 'MILL' });
+  const mill = await api.post('certificate', {
+    operation: 'SIGN-MILL-2', actor: 'ZHAO', expected: 1,
+    fingerprint: millPlan.data.fingerprint, note: '退回余量后接续签发',
+  });
+  assert.equal(mill.status, 201);
+  assert.equal(mill.data.value.version, 2);
+
+  const morning = Array(24).fill(0);
+  for (let hour = 0; hour <= 7; hour++) morning[hour] = 10;
+  const second = await api.post('transfers', {
+    ...approval, operation: 'XFER-02', id: 'T-HYDRO-10', hours: morning, until: '2026-12-09T11:00:00.000Z',
+  });
+  assert.equal(second.status, 201);
+  now = '2026-12-09T12:00:00.000Z';
+  const expired = (await api.read('reconciliation', { park: 'LIN' })).data;
+  const row = expired.transfers.find(item => item.id === 'T-HYDRO-10');
+  assert.equal(row.status, 'expired');
+  assert.equal(row.returned, 80);
+  assert.equal(expired.totals.outbound, 0);
+  assert.equal((await api.read('reconciliation', { park: 'JIANG' })).data.totals.inbound, 0);
+});
+
 test('相邻客户的并行签发不会重复使用同一小时份额', async t => {
   const api = await setup(t, { bootstrap: () => {} });
   for (const account of ['MILL', 'DATA']) {

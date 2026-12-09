@@ -16,7 +16,7 @@ export async function render({ read, write, catalog }) {
     kwh(plan.covered) + '，待覆盖 ' + kwh(plan.unmatched), { 'data-covered': plan.covered });
   const hours = table(['小时', '计量', '覆盖', '缺口', '采购凭证'], plan.hours.map(row => [
     hourLabel(row.hour), kwh(row.load), kwh(row.covered), kwh(row.unmatched),
-    row.used.map(part => part.lot + ' ' + kwh(part.kwh)).join('，') || '—',
+    row.used.map(part => (part.transfer ? '调剂 ' + part.transfer : part.lot) + ' ' + kwh(part.kwh)).join('，') || '—',
   ]), '分时核对');
   const content = [h2('核对及签发'), summary, disclosure('查看逐时匹配', [hours])];
   if (!plan.covered) return [...content, paragraph('当前没有可签发的绿电份额。')];

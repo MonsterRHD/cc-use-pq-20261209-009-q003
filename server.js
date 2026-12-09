@@ -49,11 +49,14 @@ export async function start({
   bootstrap = loadSample,
   clock,
 } = {}) {
-  const ledger = await openLedger(file, { bootstrap, clock });
+  const time = clock ?? (() => new Date());
+  const ledger = await openLedger(file, { bootstrap, clock: time });
   const server = createServer(async (request, response) => {
     try {
       const url = new URL(request.url, 'http://localhost');
-      if (url.pathname.startsWith('/api/')) return await serveApi(request, response, url, ledger);
+      if (url.pathname.startsWith('/api/')) {
+        return await serveApi(request, response, url, ledger, () => time().toISOString());
+      }
       await servePage(request, response, url.pathname, directory);
     } catch (error) {
       const known = error instanceof TicketError;

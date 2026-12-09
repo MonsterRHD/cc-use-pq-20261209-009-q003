@@ -1,5 +1,21 @@
 import { parkBalances } from './reconcile.js';
-import { h2, paragraph, table, kwh, edit, noteField, textField, selectField, parseHours, disclosure, hourLabel } from './dom.js';
+import { h2, node, paragraph, table, kwh, edit, noteField, textField, selectField, parseHours, disclosure, hourLabel } from './dom.js';
+
+function transferDesk(props) {
+  const box = node('div');
+  const panel = node('details', {}, [node('summary', {}, ['调剂办理（批准或收回）']), box]);
+  panel.addEventListener('toggle', async () => {
+    if (!panel.open || box.dataset.loaded) return;
+    box.dataset.loaded = '1';
+    try {
+      const module = await import('./transfer-forms.js');
+      box.replaceChildren(...module.transferForms(props));
+    } catch (error) {
+      props.report(error);
+    }
+  });
+  return panel;
+}
 
 export async function render({ scope, catalog, read, write, report }) {
   const [lots, reconciliation] = await Promise.all([read('purchases'), read('reconciliation')]);
@@ -26,5 +42,7 @@ export async function render({ scope, catalog, read, write, report }) {
       report(error);
     }
   });
-  return [h2('采购凭证'), paragraph(catalog.parks[scope.park] + ' · ' + scope.day), ...parkBalances(reconciliation, catalog), balances, ...details, form];
+  return [h2('采购凭证'), paragraph(catalog.parks[scope.park] + ' · ' + scope.day),
+    ...parkBalances(reconciliation, catalog), balances, ...details, form,
+    transferDesk({ catalog, park: scope.park, lots, transfers: reconciliation.transfers, write, report })];
 }

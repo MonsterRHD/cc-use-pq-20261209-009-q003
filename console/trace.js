@@ -7,7 +7,8 @@ function traceHours(allocations, loads, kinds) {
   for (const allocation of allocations) {
     const hour = hours[allocation.hour];
     hour.covered += allocation.kwh;
-    hour.portions.push(kinds[allocation.kind] + ' ' + allocation.lot + ' ' + kwh(allocation.kwh));
+    const source = allocation.transfer ? '调剂 ' + allocation.transfer : allocation.lot;
+    hour.portions.push(kinds[allocation.kind] + ' ' + source + ' ' + kwh(allocation.kwh));
   }
   return hours;
 }
@@ -15,12 +16,15 @@ function traceHours(allocations, loads, kinds) {
 function lotTotals(allocations, kinds) {
   const totals = new Map();
   for (const row of allocations) {
-    const prior = totals.get(row.lot) ?? { kind: row.kind, covered: 0, hours: new Set() };
+    const key = row.transfer ?? row.lot;
+    const prior = totals.get(key) ?? { kind: row.kind, covered: 0, hours: new Set(), transfer: !!row.transfer };
     prior.covered += row.kwh;
     prior.hours.add(row.hour);
-    totals.set(row.lot, prior);
+    totals.set(key, prior);
   }
-  return Array.from(totals.entries(), ([id, row]) => [id, kinds[row.kind], row.hours.size, kwh(row.covered)]);
+  return Array.from(totals.entries(), ([id, row]) => [
+    row.transfer ? '调剂 ' + id : id, kinds[row.kind], row.hours.size, kwh(row.covered),
+  ]);
 }
 
 export async function render({ read, catalog }) {
