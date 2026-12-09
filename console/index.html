@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>园区绿电核证台</title>
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/ENTRY"></script>
+</head>
+<body>
+  <header class="masthead">
+    <h1>园区绿电核证台</h1>
+    <p>按服务日办理计量、采购与核证，追查每小时绿电份额。</p>
+  </header>
+  <main>
+    <form id="scope" aria-label="办理范围">
+      <label>用电户 <select name="account"></select></label>
+      <label>服务日 <input type="date" name="day" required></label>
+      <label>核对电源 <select name="kind"></select></label>
+      <button>查询</button>
+    </form>
+    <p id="message" role="status" aria-live="polite"></p>
+    <section aria-labelledby="ledger-title" id="summary" aria-busy="true">
+      <h2 id="ledger-title">园区计量</h2>
+      <div id="readings"></div>
+      <h2>正式凭证</h2>
+      <div id="status"></div>
+    </section>
+    <nav aria-label="办理工作区" id="actions">
+      <button type="button" data-view="preview">核对及签发</button>
+      <button type="button" data-view="meter">计量收录</button>
+      <button type="button" data-view="purchase">采购凭证</button>
+      <button type="button" data-view="history">凭证沿革</button>
+      <button type="button" data-view="trace">分时证据</button>
+    </nav>
+    <section id="panel" aria-live="polite"></section>
+  </main>
+</body>
+</html>

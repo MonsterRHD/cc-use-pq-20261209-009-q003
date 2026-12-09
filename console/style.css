@@ -1,0 +1,179 @@
+:root {
+  font-family: system-ui, "PingFang SC", "Microsoft YaHei", sans-serif;
+  color: #182c25;
+  background: #f2f5f0;
+  line-height: 1.55;
+  --edge: #aebdb4;
+  --accent: #155541;
+  --paper: #fff;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+}
+
+.masthead {
+  padding: 1.6rem max(1rem, calc((100vw - 69rem) / 2));
+  background: #173c33;
+  color: #f6fff8;
+}
+
+h1, h2, h3 {
+  margin-block: 0 .65rem;
+  line-height: 1.25;
+}
+
+p {
+  margin-block: .5rem;
+}
+
+main {
+  max-width: 71rem;
+  margin: auto;
+  padding: 1rem;
+}
+
+section {
+  padding: 1.15rem;
+  margin-block: 1rem;
+  border: 1px solid var(--edge);
+  border-radius: .5rem;
+  background-color: var(--paper);
+}
+
+#panel:empty {
+  display: none;
+}
+
+#summary h2:not(:first-child) {
+  margin-top: 1rem;
+}
+
+#scope, form.edit, nav, .row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .7rem;
+  align-items: end;
+}
+
+label {
+  display: grid;
+  gap: .25rem;
+}
+
+input, select, textarea, button {
+  font: inherit;
+  color: inherit;
+  padding: .45rem .6rem;
+  border: 1px solid var(--edge);
+  border-radius: .25rem;
+  background-color: var(--paper);
+}
+
+textarea {
+  width: min(44rem, 100%);
+  min-height: 5rem;
+  resize: vertical;
+}
+
+button {
+  cursor: pointer;
+  background: #e7f3ec;
+  border-color: var(--accent);
+  color: #0d4635;
+}
+
+button[aria-current="true"], button[type="submit"] {
+  background: var(--accent);
+  color: white;
+}
+
+button:disabled {
+  cursor: wait;
+  opacity: .6;
+}
+
+:focus-visible {
+  outline: 3px solid #ad6213;
+  outline-offset: 2px;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+th, td {
+  padding: .35rem .6rem;
+  text-align: left;
+  border-bottom: 1px solid #d1dcd4;
+}
+
+th {
+  background: #edf3ee;
+}
+
+.table-region {
+  max-width: 100%;
+  overflow: auto;
+}
+
+#message[data-error="true"] {
+  color: #981c22;
+}
+
+#message:empty {
+  margin: 0;
+}
+
+details {
+  margin-block: 1rem;
+}
+
+summary {
+  cursor: pointer;
+}
+
+form.edit {
+  margin-block: 1rem;
+}
+
+.span-form {
+  flex-basis: 100%;
+}
+
+.tag {
+  display: inline-block;
+  background: #eef2d8;
+  border-radius: .2rem;
+  padding: .05rem .4rem;
+}
+
+.stacked {
+  display: grid;
+  gap: .8rem;
+}
+
+pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  border-left: 3px solid var(--edge);
+  padding-left: 1rem;
+}
+
+@media (max-width: 42rem) {
+  main, section {
+    padding: .65rem;
+  }
+  th, td {
+    padding-inline: .35rem;
+  }
+  #scope label {
+    flex: 1 1 9rem;
+  }
+}
